@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trợ lý học tập AI — Tiện Ích Số</title>
+<style>
+:root{--bg:#f4f6fb;--card:#fff;--ink:#17203a;--mut:#5b6b8c;--acc:#2563eb;--line:#dde4f2}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+.wrap{max-width:860px;margin:0 auto;padding:20px 16px 60px}
+h1{font-size:26px;margin:8px 0 4px}.sub{color:var(--mut);margin:0 0 18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px}
+label{font-size:13px;font-weight:600;color:var(--mut);display:block;margin:10px 0 4px}
+input,select,textarea{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;font:inherit;background:#fff}
+textarea{min-height:110px;resize:vertical}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.tab{border:1px solid var(--line);background:#fff;border-radius:999px;padding:9px 16px;cursor:pointer;font:inherit}
+.tab.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+button.go{background:var(--acc);color:#fff;border:0;border-radius:999px;padding:12px 26px;font:inherit;font-weight:700;cursor:pointer;margin-top:14px}
+button.go:disabled{opacity:.5;cursor:wait}
+#out{white-space:pre-wrap;line-height:1.65;min-height:60px}
+.err{color:#b91c1c}.hint{font-size:13px;color:var(--mut);line-height:1.6}
+details summary{cursor:pointer;font-weight:600}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>🎓 Trợ lý học tập AI</h1>
+<p class="sub">Giải thích bài · Tạo câu hỏi trắc nghiệm · Tóm tắt — miễn phí, dùng key AI của chính bạn.</p>
+
+<div class="card">
+<details>
+<summary>⚙️ Cài đặt API (bấm để mở)</summary>
+<label>Endpoint (chuẩn OpenAI)</label>
+<input id="endpoint" value="https://tokenharbor.ai/v1">
+<label>Model</label>
+<input id="model" value="deepseek-v4.1-flash:free">
+<label>API key của bạn (lưu trên trình duyệt của bạn, không gửi đi đâu ngoài endpoint trên)</label>
+<input id="key" type="password" placeholder="Dán API key của bạn vào đây">
+<p class="hint">Chưa có key? Đăng ký miễn phí tại <a href="https://tokenharbor.ai" target="_blank" rel="noopener">tokenharbor.ai</a> (tầng Free không cần thẻ, model có hậu tố <code>:free</code>), vào Dashboard → API Keys tạo key, nhớ bật "free models" trong dashboard. Cũng dùng được mọi endpoint tương thích OpenAI khác.</p>
+</details>
+</div>
+
+<div class="card">
+<div class="tabs">
+<button class="tab on" data-mode="explain">📖 Giải thích bài</button>
+<button class="tab" data-mode="quiz">❓ Tạo trắc nghiệm</button>
+<button class="tab" data-mode="summary">📝 Tóm tắt</button>
+</div>
+<label id="lbl">Bài / khái niệm cần giải thích</label>
+<textarea id="input" placeholder="Ví dụ: Định luật bảo toàn năng lượng, lớp 10"></textarea>
+<button class="go" id="go">Hỏi AI</button>
+</div>
+
+<div class="card"><div id="out">Kết quả sẽ hiện ở đây.</div></div>
+<p class="hint">Dự án mã nguồn mở của Tiện Ích Số phục vụ giáo dục. AI có thể sai — hãy kiểm chứng với sách giáo khoa và thầy cô.</p>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+let mode="explain";
+const PROMPTS={
+ explain:{label:"Bài / khái niệm cần giải thích",ph:"Ví dụ: Định luật bảo toàn năng lượng, lớp 10",
+  sys:"Bạn là giáo viên giỏi, giải thích bằng tiếng Việt dễ hiểu: mở đầu 1 câu tóm ý chính, giải thích từng bước kèm ví dụ đời thường, cuối cùng 3 ý cần nhớ và 1 câu hỏi kiểm tra nhanh. Không làm hộ bài tập nguyên văn, hướng dẫn cách nghĩ."},
+ quiz:{label:"Chủ đề + số câu + mức độ",ph:"Ví dụ: 5 câu trắc nghiệm về phân số, lớp 5, mức trung bình",
+  sys:"Bạn là giáo viên soạn đề. Tạo câu hỏi trắc nghiệm tiếng Việt theo yêu cầu: mỗi câu 4 lựa chọn A-D, chỉ 1 đáp án đúng. Để đáp án và giải thích ngắn ở cuối, tách rõ phần câu hỏi và phần đáp án."},
+ summary:{label:"Dán đoạn văn / bài học cần tóm tắt",ph:"Dán nội dung bài học vào đây…",
+  sys:"Tóm tắt bằng tiếng Việt: ý chính trong 3-5 gạch đầu dòng, thuật ngữ quan trọng kèm nghĩa ngắn, và 3 câu hỏi ôn tập. Giữ đúng nội dung gốc, không thêm thông tin ngoài."}
+};
+document.querySelectorAll(".tab").forEach(t=>t.onclick=()=>{
+ document.querySelectorAll(".tab").forEach(x=>x.classList.remove("on"));
+ t.classList.add("on");mode=t.dataset.mode;
+ $("lbl").textContent=PROMPTS[mode].label;$("input").placeholder=PROMPTS[mode].ph;
+});
+["endpoint","model","key"].forEach(id=>{
+ const v=localStorage.getItem("hoc-tap-"+id);if(v)$(id).value=v;
+ $(id).addEventListener("change",()=>localStorage.setItem("hoc-tap-"+id,$(id).value.trim()));
+});
+$("go").onclick=async()=>{
+ const key=$("key").value.trim(),text=$("input").value.trim(),out=$("out");
+ if(!key){out.innerHTML='<span class="err">Bạn chưa nhập API key. Mở mục Cài đặt API ở trên.</span>';return;}
+ if(!text){out.innerHTML='<span class="err">Bạn chưa nhập nội dung.</span>';return;}
+ $("go").disabled=true;out.textContent="Đang hỏi AI…";
+ try{
+  const r=await fetch($("endpoint").value.trim().replace(/\/$/,"")+"/chat/completions",{
+   method:"POST",
+   headers:{"Content-Type":"application/json","Authorization":"Bearer "+key},
+   body:JSON.stringify({model:$("model").value.trim(),messages:[
+    {role:"system",content:PROMPTS[mode].sys},{role:"user",content:text}]})
+  });
+  const d=await r.json();
+  if(!r.ok)throw new Error(d.error?.message||("HTTP "+r.status));
+  out.textContent=d.choices[0].message.content;
+ }catch(e){out.innerHTML='<span class="err">Lỗi: '+e.message.replace(/</g,"&lt;")+"</span>";}
+ $("go").disabled=false;
+};
+</script>
+</body>
+</html>
